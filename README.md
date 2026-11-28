@@ -74,18 +74,20 @@ Subagent panes are created without stealing keyboard focus. Launch commands targ
 | Agent               | Model                            | Thinking | Role                                                                              |
 | ------------------- | -------------------------------- | -------- | --------------------------------------------------------------------------------- |
 | **bulk**            | openrouter/z-ai/glm-5.3-flash    | low      | Cheap bulk work — formatting, extraction, low-stakes docs, mechanical edits       |
-| **implementer**     | xai/grok-4.6                     | high     | Feature-owner implementation: primary build engine                                |
+| **implementer**     | xai/grok-4.7                     | high     | Feature-owner implementation: primary build engine                                |
 | **implementer-glm** | openrouter/z-ai/glm-5.3          | max      | Feature-owner implementation: cost-efficient parallel fan-out                     |
-| **implementer-gpt** | openai-codex/gpt-5.6-sol         | high     | Feature-owner implementation: alternate build engine                              |
-| **implementer-k3**  | kimi-coding/k3                   | high     | Feature-owner implementation: very large / long-context builds                    |
-| **planner**         | anthropic/claude-fable-5-1       | high     | Interactive planning — clarifies requirements, explores approaches, writes plans  |
-| **pr-reviewer**     | openai-codex/gpt-5.6-sol         | high     | PR / diff review for correctness, security, quality, test coverage                |
-| **researcher**      | anthropic/claude-opus-5          | high     | Deep research, analysis, architecture options and trade-offs                      |
-| **reviewer**        | openai-codex/gpt-5.6-sol         | high     | Adversarial plan/design/implementation review                                     |
-| **scout**           | openai-codex/gpt-5.6-terra       | medium   | Fast codebase reconnaissance — maps files, patterns, conventions                  |
-| **verifier**        | anthropic/claude-opus-5          | high     | Independent semantic verification — issues the VERDICT                            |
-| **verifier-run**    | openai-codex/gpt-5.6-luna        | medium   | Command runner for verification — evidence only, never a verdict                  |
-| **worker**          | xai/grok-4.6                     | medium   | Surgical slice ONLY (≤1 existing file, no new features)                           |
+| **implementer-gpt** | openai-codex/gpt-6.2-sol         | high     | Feature-owner implementation: alternate build engine                              |
+| **implementer-k3**  | kimi-coding/k3.1-pro             | high     | Feature-owner implementation: very large / long-context builds                    |
+| **implementer-opus**| claude-bridge/claude-opus-5-5    | medium   | Feature-owner implementation on Claude via claude-bridge                          |
+| **legacy-recon**    | kimi-coding/k3.1-pro             | high     | Legacy modernization assessment before any modernization plan                     |
+| **planner**         | claude-bridge/claude-opus-5-5    | high     | Interactive planning — clarifies requirements, explores approaches, writes plans  |
+| **pr-reviewer**     | kimi-coding/k3.1-pro             | high     | PR / diff review for correctness, security, quality, test coverage                |
+| **researcher**      | claude-bridge/claude-opus-5-5    | medium   | Deep research, analysis, architecture options and trade-offs                      |
+| **reviewer**        | openai-codex/gpt-6.2-sol         | high     | Adversarial plan/design/implementation review                                     |
+| **scout**           | openai-codex/gpt-6.1-terra       | medium   | Fast codebase reconnaissance — maps files, patterns, conventions                  |
+| **verifier**        | openai-codex/gpt-6.2-sol         | high     | Independent semantic verification — issues the VERDICT                            |
+| **verifier-run**    | openai-codex/gpt-6-luna          | medium   | Command runner for verification — evidence only, never a verdict                  |
+| **worker**          | xai/grok-4.7                     | medium   | Surgical slice ONLY (≤1 existing file, no new features)                           |
 
 Agent profiles are read live at spawn from their definition files. This markdown table is a snapshot and does not auto-update. Precedence: project `.pi/agents/` > global `~/.pi/agent/agents/` > package `agents/`.
 
@@ -232,7 +234,7 @@ subagent({
 });
 ```
 
-Routes: `general-implementation`, `complex-alternate`, `large-context`, `mechanical-bulk`, `surgical`, `economy-fanout` (author `implementer-glm`, checker `verifier`/Opus), `high-risk-planning`, and `tiny-edit`. `tiny-edit` author routing returns `stay_here` with the current coordinator model/family instead of spawning. `tiny-edit` has no automatic `checker` or `runner` route: a stay-here edit never records an author identity, so there is nothing to check against, and `stage: "checker"` / `stage: "runner"` are refused before launch with a clear error. If a tiny-edit needs an independent checker, delegate it as `general-implementation` or `surgical` instead so the author attempt is recorded. The coordinator owns the bounded correction/recheck workflow.
+Routes: `general-implementation`, `complex-alternate`, `large-context`, `mechanical-bulk`, `surgical`, `economy-fanout` (author `implementer-glm`, checker `verifier`/Sol), `high-risk-planning`, and `tiny-edit`. A Sol-fallback planner on `high-risk-planning` requires an explicit non-OpenAI reviewer override (`model: "xai/grok-4.7"`, else GLM). `tiny-edit` author routing returns `stay_here` with the current coordinator model/family instead of spawning. `tiny-edit` has no automatic `checker` or `runner` route: a stay-here edit never records an author identity, so there is nothing to check against, and `stage: "checker"` / `stage: "runner"` are refused before launch with a clear error. If a tiny-edit needs an independent checker, delegate it as `general-implementation` or `surgical` instead so the author attempt is recorded. The coordinator owns the bounded correction/recheck workflow.
 
 ---
 

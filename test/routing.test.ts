@@ -12,29 +12,30 @@ import { familyOf } from "../pi-extension/subagents/review/family.ts";
 import subagentsExtension, { __test__ as dispatchTest } from "../pi-extension/subagents/index.ts";
 
 const MODELS: Record<string, string> = {
-  implementer: "xai/grok-4.6",
-  "implementer-gpt": "openai-codex/gpt-5.6-sol",
-  "implementer-k3": "kimi-coding/k3",
+  implementer: "xai/grok-4.7",
+  "implementer-gpt": "openai-codex/gpt-6.2-sol",
+  "implementer-k3": "kimi-coding/k3.1-pro",
   "implementer-glm": "openrouter/z-ai/glm-5.3",
   bulk: "openrouter/z-ai/glm-5.3-flash",
-  worker: "xai/grok-4.6",
-  planner: "anthropic/claude-fable-5-1",
-  reviewer: "openai-codex/gpt-5.6-sol",
-  verifier: "anthropic/claude-opus-5",
-  "verifier-run": "openai-codex/gpt-5.6-luna",
-  scout: "openai-codex/gpt-5.6-terra",
-  "pr-reviewer": "openai-codex/gpt-5.6-sol",
+  worker: "xai/grok-4.7",
+  planner: "claude-bridge/claude-opus-5-5",
+  reviewer: "openai-codex/gpt-6.2-sol",
+  verifier: "openai-codex/gpt-6.2-sol",
+  "verifier-run": "openai-codex/gpt-6-luna",
+  scout: "openai-codex/gpt-6.1-terra",
+  "pr-reviewer": "kimi-coding/k3.1-pro",
 };
 const profileModel = (profile: string) => MODELS[profile];
+const solAuthorCheckerOverride = "xai/grok-4.7";
 
 const cases = [
-  ["general-implementation", "implementer", "xai/grok-4.6", "verifier", "anthropic/claude-opus-5"],
-  ["complex-alternate", "implementer-gpt", "openai-codex/gpt-5.6-sol", "verifier", "anthropic/claude-opus-5"],
-  ["large-context", "implementer-k3", "kimi-coding/k3", "verifier", "anthropic/claude-opus-5"],
-  ["mechanical-bulk", "bulk", "openrouter/z-ai/glm-5.3-flash", "verifier", "anthropic/claude-opus-5"],
-  ["surgical", "worker", "xai/grok-4.6", "verifier", "anthropic/claude-opus-5"],
-  ["economy-fanout", "implementer-glm", "openrouter/z-ai/glm-5.3", "verifier", "anthropic/claude-opus-5"],
-  ["high-risk-planning", "planner", "anthropic/claude-fable-5-1", "reviewer", "openai-codex/gpt-5.6-sol"],
+  ["general-implementation", "implementer", "xai/grok-4.7", "verifier", "openai-codex/gpt-6.2-sol"],
+  ["complex-alternate", "implementer-gpt", "openai-codex/gpt-6.2-sol", "verifier", "xai/grok-4.7"],
+  ["large-context", "implementer-k3", "kimi-coding/k3.1-pro", "verifier", "openai-codex/gpt-6.2-sol"],
+  ["mechanical-bulk", "bulk", "openrouter/z-ai/glm-5.3-flash", "verifier", "openai-codex/gpt-6.2-sol"],
+  ["surgical", "worker", "xai/grok-4.7", "verifier", "openai-codex/gpt-6.2-sol"],
+  ["economy-fanout", "implementer-glm", "openrouter/z-ai/glm-5.3", "verifier", "openai-codex/gpt-6.2-sol"],
+  ["high-risk-planning", "planner", "claude-bridge/claude-opus-5-5", "reviewer", "openai-codex/gpt-6.2-sol"],
 ] as const;
 
 describe("task routing", () => {
@@ -52,7 +53,21 @@ describe("task routing", () => {
         profile: authorProfile,
         model: authorModel,
       };
-      const checker = resolveDispatchRoute({ taskClass, stage: "checker", author: authorIdentity }, profileModel);
+      if (taskClass === "complex-alternate") {
+        assert.throws(
+          () => resolveDispatchRoute({ taskClass, stage: "checker", author: authorIdentity }, profileModel),
+          /Routing refused: checker family 'openai'/,
+        );
+      }
+      const checker = resolveDispatchRoute(
+        {
+          taskClass,
+          stage: "checker",
+          author: authorIdentity,
+          ...(taskClass === "complex-alternate" ? { requestedModel: solAuthorCheckerOverride } : {}),
+        },
+        profileModel,
+      );
       assert.equal(checker.profile, checkerProfile);
       assert.equal(checker.model, checkerModel);
       assert.notEqual(checker.family, author.family);
@@ -77,6 +92,7 @@ describe("task routing", () => {
             profile: authorProfile,
             model: authorModel,
           },
+          ...(taskClass === "complex-alternate" ? { requestedModel: solAuthorCheckerOverride } : {}),
         },
         profileModel,
       );
@@ -84,7 +100,7 @@ describe("task routing", () => {
     }
   });
 
-  it("resolves economy-fanout to implementer-glm then Opus verifier", () => {
+  it("resolves economy-fanout to implementer-glm then Sol verifier", () => {
     const author = resolveDispatchRoute({ taskClass: "economy-fanout", stage: "author" }, profileModel);
     assert.equal(author.profile, "implementer-glm");
     assert.equal(author.model, "openrouter/z-ai/glm-5.3");
@@ -103,11 +119,11 @@ describe("task routing", () => {
       profileModel,
     );
     assert.equal(checker.profile, "verifier");
-    assert.equal(checker.model, "anthropic/claude-opus-5");
-    assert.equal(checker.family, "anthropic");
+    assert.equal(checker.model, "openai-codex/gpt-6.2-sol");
+    assert.equal(checker.family, "openai");
   });
 
-  it("uses Opus verifier for large-context checks (no Sol override)", () => {
+  it("uses Sol verifier for large-context checks (no Grok override)", () => {
     const checker = resolveDispatchRoute(
       {
         taskClass: "large-context",
@@ -117,15 +133,15 @@ describe("task routing", () => {
           attemptId: "attempt-large-context",
           sessionId: "session-large-context",
           profile: "implementer-k3",
-          model: "kimi-coding/k3",
+          model: "kimi-coding/k3.1-pro",
         },
       },
       profileModel,
     );
     assert.equal(checker.profile, "verifier");
-    assert.equal(checker.model, "anthropic/claude-opus-5");
-    assert.notEqual(checker.model, "openai-codex/gpt-5.6-sol");
-    assert.equal(checker.family, "anthropic");
+    assert.equal(checker.model, "openai-codex/gpt-6.2-sol");
+    assert.notEqual(checker.model, "xai/grok-4.7");
+    assert.equal(checker.family, "openai");
   });
 
   it("refuses a Luna runner for a Sol complex-alternate author (same family)", () => {
@@ -134,7 +150,7 @@ describe("task routing", () => {
       attemptId: "attempt-complex-alternate",
       sessionId: "session-complex-alternate",
       profile: "implementer-gpt",
-      model: "openai-codex/gpt-5.6-sol",
+      model: "openai-codex/gpt-6.2-sol",
     };
     assert.throws(
       () => resolveDispatchRoute({ taskClass: "complex-alternate", stage: "runner", author }, profileModel),
@@ -147,7 +163,7 @@ describe("task routing", () => {
             taskClass: "complex-alternate",
             stage: "runner",
             author,
-            requestedModel: "openai-codex/gpt-5.6-luna",
+            requestedModel: "openai-codex/gpt-6-luna",
           },
           profileModel,
         ),
@@ -165,7 +181,7 @@ describe("task routing", () => {
           attemptId: "attempt-complex-alternate",
           sessionId: "session-complex-alternate",
           profile: "implementer-gpt",
-          model: "openai-codex/gpt-5.6-sol",
+          model: "openai-codex/gpt-6.2-sol",
         },
         requestedModel: "openrouter/z-ai/glm-5.3-flash",
       },
@@ -206,7 +222,7 @@ describe("task routing", () => {
       );
       assert.equal(runner.stage, "runner");
       assert.equal(runner.profile, "verifier-run");
-      assert.equal(runner.model, "openai-codex/gpt-5.6-luna");
+      assert.equal(runner.model, "openai-codex/gpt-6-luna");
       assert.equal(runner.launch, true);
       assert.notEqual(runner.family, author.family, `${taskClass} author/runner must be cross-family`);
     }
@@ -236,7 +252,7 @@ describe("task routing", () => {
       profileModel,
     );
     assert.equal(runner.profile, "verifier-run");
-    assert.equal(runner.model, "openai-codex/gpt-5.6-luna");
+    assert.equal(runner.model, "openai-codex/gpt-6-luna");
     assert.equal(runner.family, "openai");
     assert.notEqual(runner.family, "zai");
     assert.equal(runner.author?.attemptId, "attempt-mechanical-bulk");
@@ -286,8 +302,8 @@ describe("task routing", () => {
           launchScriptFile: "/tmp/launch.sh",
           completionFile: "/tmp/done.json",
           paneStartCommand: "bash /tmp/launch.sh",
-          requested: { provider: "xai", model: "grok-4.6", thinking: "high" },
-          observed: { provider: "xai", model: "grok-4.6", thinking: "high" },
+          requested: { provider: "xai", model: "grok-4.7", thinking: "high" },
+          observed: { provider: "xai", model: "grok-4.7", thinking: "high" },
           resourceState: "closed",
           outcome: "done",
           outcomeBytes: "{}",
@@ -305,7 +321,7 @@ describe("task routing", () => {
     assert.equal(checkerRoute.params.model, dispatchTest.loadAgentDefaults("verifier")?.model);
     assert.match(checkerRoute.params.task, /11111111-1111-4111-8111-111111111111/);
     assert.match(checkerRoute.params.task, /33333333-3333-4333-8333-333333333333/);
-    assert.match(checkerRoute.params.task, /xai\/grok-4\.6/);
+    assert.match(checkerRoute.params.task, /xai\/grok-4\.7/);
   });
 
   it("registers D23 tool help: unique artifact path per worker; interrupt is not kill (no API field implied)", () => {
@@ -348,10 +364,10 @@ describe("task routing", () => {
 
   it("maps all supported vendors by model trainer, including cross-provider Claude", () => {
     const models = [
-      ["openrouter/anthropic/claude-sonnet-5", "anthropic"],
-      ["openai-codex/gpt-5.6-sol", "openai"],
-      ["xai/grok-4.6", "xai"],
-      ["kimi-coding/k3", "moonshot"],
+      ["claude-bridge/claude-opus-5-5", "anthropic"],
+      ["openai-codex/gpt-6.2-sol", "openai"],
+      ["xai/grok-4.7", "xai"],
+      ["kimi-coding/k3.1-pro", "moonshot"],
       ["openrouter/z-ai/glm-5.3", "zai"],
     ] as const;
     for (const [model, family] of models) assert.equal(familyOf(model), family);
@@ -389,7 +405,7 @@ describe("task routing", () => {
       source: "coordinator",
       sessionId: "coordinator-session",
       profile: "coordinator",
-      model: "anthropic/claude-sonnet-5",
+      model: "openai-codex/gpt-5.6-sol",
     };
     assert.throws(
       () => resolveDispatchRoute({ taskClass: "tiny-edit", stage: "checker", author: currentModelAuthor }, profileModel),
@@ -400,7 +416,7 @@ describe("task routing", () => {
     // (mid-session model switch) and supplies an explicit override request.
     const switchedModelAuthor: RoutingAuthor = {
       ...currentModelAuthor,
-      model: "openai-codex/gpt-5.6-sol",
+      model: "openai-codex/gpt-6.2-sol",
     };
     assert.throws(
       () => resolveDispatchRoute(
@@ -408,7 +424,7 @@ describe("task routing", () => {
           taskClass: "tiny-edit",
           stage: "checker",
           author: switchedModelAuthor,
-          requestedModel: "xai/grok-4.6",
+          requestedModel: "xai/grok-4.7",
         },
         profileModel,
       ),
@@ -418,7 +434,7 @@ describe("task routing", () => {
 
   it("rejects tiny-edit checkers at the dispatch preflight seam, not just the pure helper", () => {
     const ctx = {
-      model: { provider: "anthropic", id: "claude-sonnet-5" },
+      model: { provider: "openai-codex", id: "gpt-5.6-sol" },
       sessionManager: { getSessionId: () => "parent-session" },
     };
     const emptyRegistry = { version: 1, invocations: 0, workers: [] };
@@ -455,7 +471,7 @@ describe("task routing", () => {
       attemptId: "attempt-surgical",
       sessionId: "session-surgical",
       profile: "worker",
-      model: "anthropic/claude-sonnet-5",
+      model: "xai/grok-4.7",
     };
     assert.throws(
       () => resolveDispatchRoute(
@@ -463,7 +479,7 @@ describe("task routing", () => {
           taskClass: "surgical",
           stage: "checker",
           author,
-          requestedModel: "openrouter/anthropic/claude-fable-5-1",
+          requestedModel: "openrouter/x-ai/grok-4.7",
         },
         profileModel,
       ),
@@ -477,18 +493,18 @@ describe("task routing", () => {
       attemptId: "attempt-general",
       sessionId: "session-general",
       profile: "implementer",
-      model: "xai/grok-4.6",
+      model: "xai/grok-4.7",
     };
     const checker = resolveDispatchRoute(
       {
         taskClass: "general-implementation",
         stage: "checker",
         author,
-        requestedModel: "openai-codex/gpt-5.6-sol",
+        requestedModel: "openai-codex/gpt-6.2-sol",
       },
       profileModel,
     );
-    assert.equal(checker.model, "openai-codex/gpt-5.6-sol");
+    assert.equal(checker.model, "openai-codex/gpt-6.2-sol");
     assert.equal(checker.family, "openai");
   });
 
@@ -519,7 +535,7 @@ describe("task routing", () => {
       attemptId: "wrong-author",
       sessionId: "wrong-session",
       profile: "implementer-gpt",
-      model: "openai-codex/gpt-5.6-sol",
+      model: "openai-codex/gpt-6.2-sol",
     };
     assert.throws(
       () => resolveDispatchRoute({ taskClass: "general-implementation", stage: "checker", author }, profileModel),
@@ -533,11 +549,14 @@ describe("task routing", () => {
       assert.ok(readme.includes(taskClass), `README must mention ${taskClass}`);
     }
     assert.ok(readme.includes("glm-5.3-flash"), "README must mention glm-5.3-flash");
+    assert.match(readme, /economy-fanout` \(author `implementer-glm`, checker `verifier`\/Sol\)/);
+    assert.equal(readme.includes("`verifier`/Opus"), false, "README must not document verifier/Opus");
+    assert.match(readme, /Sol-fallback planner on `high-risk-planning` requires an explicit non-OpenAI reviewer override/);
   });
 
   it("names the runner stage when authorAttemptId is missing at the dispatch seam", () => {
     const ctx = {
-      model: { provider: "anthropic", id: "claude-sonnet-5" },
+      model: { provider: "openai-codex", id: "gpt-5.6-sol" },
       sessionManager: { getSessionId: () => "parent-session" },
     };
     const emptyRegistry = { version: 1, invocations: 0, workers: [] };
@@ -557,7 +576,7 @@ describe("task routing", () => {
 
   it("names the checker stage when authorAttemptId is missing at the dispatch seam", () => {
     const ctx = {
-      model: { provider: "anthropic", id: "claude-sonnet-5" },
+      model: { provider: "openai-codex", id: "gpt-5.6-sol" },
       sessionManager: { getSessionId: () => "parent-session" },
     };
     const emptyRegistry = { version: 1, invocations: 0, workers: [] };
@@ -577,7 +596,7 @@ describe("task routing", () => {
 
   it("refuses tiny-edit runner at the dispatch seam with its own no-runner-stage message", () => {
     const ctx = {
-      model: { provider: "anthropic", id: "claude-sonnet-5" },
+      model: { provider: "openai-codex", id: "gpt-5.6-sol" },
       sessionManager: { getSessionId: () => "parent-session" },
     };
     const emptyRegistry = { version: 1, invocations: 0, workers: [] };
@@ -622,31 +641,43 @@ describe("task routing", () => {
     // general-implementation × author / checker / runner
     const giAuthor = resolveDispatchRoute({ taskClass: "general-implementation", stage: "author" }, profileModel);
     assert.equal(giAuthor.profile, "implementer");
-    assert.equal(giAuthor.model, "xai/grok-4.6");
+    assert.equal(giAuthor.model, "xai/grok-4.7");
     assert.equal(giAuthor.family, "xai");
     assert.equal(giAuthor.launch, true);
-    const giId = attempt("general-implementation", "implementer", "xai/grok-4.6");
+    const giId = attempt("general-implementation", "implementer", "xai/grok-4.7");
     const giChecker = resolveDispatchRoute({ taskClass: "general-implementation", stage: "checker", author: giId }, profileModel);
     assert.equal(giChecker.profile, "verifier");
-    assert.equal(giChecker.model, "anthropic/claude-opus-5");
-    assert.equal(giChecker.family, "anthropic");
+    assert.equal(giChecker.model, "openai-codex/gpt-6.2-sol");
+    assert.equal(giChecker.family, "openai");
     assert.equal(giChecker.launch, true);
     const giRunner = resolveDispatchRoute({ taskClass: "general-implementation", stage: "runner", author: giId }, profileModel);
     assert.equal(giRunner.profile, "verifier-run");
-    assert.equal(giRunner.model, "openai-codex/gpt-5.6-luna");
+    assert.equal(giRunner.model, "openai-codex/gpt-6-luna");
     assert.equal(giRunner.family, "openai");
     assert.equal(giRunner.launch, true);
 
     // complex-alternate × author / checker / runner (default Luna runner is same-family openai → refuse)
     const caAuthor = resolveDispatchRoute({ taskClass: "complex-alternate", stage: "author" }, profileModel);
     assert.equal(caAuthor.profile, "implementer-gpt");
-    assert.equal(caAuthor.model, "openai-codex/gpt-5.6-sol");
+    assert.equal(caAuthor.model, "openai-codex/gpt-6.2-sol");
     assert.equal(caAuthor.family, "openai");
-    const caId = attempt("complex-alternate", "implementer-gpt", "openai-codex/gpt-5.6-sol");
-    const caChecker = resolveDispatchRoute({ taskClass: "complex-alternate", stage: "checker", author: caId }, profileModel);
+    const caId = attempt("complex-alternate", "implementer-gpt", "openai-codex/gpt-6.2-sol");
+    assert.throws(
+      () => resolveDispatchRoute({ taskClass: "complex-alternate", stage: "checker", author: caId }, profileModel),
+      /Routing refused: checker family 'openai'/,
+    );
+    const caChecker = resolveDispatchRoute(
+      {
+        taskClass: "complex-alternate",
+        stage: "checker",
+        author: caId,
+        requestedModel: solAuthorCheckerOverride,
+      },
+      profileModel,
+    );
     assert.equal(caChecker.profile, "verifier");
-    assert.equal(caChecker.model, "anthropic/claude-opus-5");
-    assert.equal(caChecker.family, "anthropic");
+    assert.equal(caChecker.model, "xai/grok-4.7");
+    assert.equal(caChecker.family, "xai");
     assert.throws(
       () => resolveDispatchRoute({ taskClass: "complex-alternate", stage: "runner", author: caId }, profileModel),
       /matches author family/,
@@ -667,16 +698,16 @@ describe("task routing", () => {
     // large-context × author / checker / runner
     const lcAuthor = resolveDispatchRoute({ taskClass: "large-context", stage: "author" }, profileModel);
     assert.equal(lcAuthor.profile, "implementer-k3");
-    assert.equal(lcAuthor.model, "kimi-coding/k3");
+    assert.equal(lcAuthor.model, "kimi-coding/k3.1-pro");
     assert.equal(lcAuthor.family, "moonshot");
-    const lcId = attempt("large-context", "implementer-k3", "kimi-coding/k3");
+    const lcId = attempt("large-context", "implementer-k3", "kimi-coding/k3.1-pro");
     const lcChecker = resolveDispatchRoute({ taskClass: "large-context", stage: "checker", author: lcId }, profileModel);
     assert.equal(lcChecker.profile, "verifier");
-    assert.equal(lcChecker.model, "anthropic/claude-opus-5");
-    assert.equal(lcChecker.family, "anthropic");
+    assert.equal(lcChecker.model, "openai-codex/gpt-6.2-sol");
+    assert.equal(lcChecker.family, "openai");
     const lcRunner = resolveDispatchRoute({ taskClass: "large-context", stage: "runner", author: lcId }, profileModel);
     assert.equal(lcRunner.profile, "verifier-run");
-    assert.equal(lcRunner.model, "openai-codex/gpt-5.6-luna");
+    assert.equal(lcRunner.model, "openai-codex/gpt-6-luna");
     assert.equal(lcRunner.family, "openai");
 
     // mechanical-bulk × author / checker / runner
@@ -687,26 +718,26 @@ describe("task routing", () => {
     const mbId = attempt("mechanical-bulk", "bulk", "openrouter/z-ai/glm-5.3-flash");
     const mbChecker = resolveDispatchRoute({ taskClass: "mechanical-bulk", stage: "checker", author: mbId }, profileModel);
     assert.equal(mbChecker.profile, "verifier");
-    assert.equal(mbChecker.model, "anthropic/claude-opus-5");
-    assert.equal(mbChecker.family, "anthropic");
+    assert.equal(mbChecker.model, "openai-codex/gpt-6.2-sol");
+    assert.equal(mbChecker.family, "openai");
     const mbRunner = resolveDispatchRoute({ taskClass: "mechanical-bulk", stage: "runner", author: mbId }, profileModel);
     assert.equal(mbRunner.profile, "verifier-run");
-    assert.equal(mbRunner.model, "openai-codex/gpt-5.6-luna");
+    assert.equal(mbRunner.model, "openai-codex/gpt-6-luna");
     assert.equal(mbRunner.family, "openai");
 
     // surgical × author / checker / runner
     const sgAuthor = resolveDispatchRoute({ taskClass: "surgical", stage: "author" }, profileModel);
     assert.equal(sgAuthor.profile, "worker");
-    assert.equal(sgAuthor.model, "xai/grok-4.6");
+    assert.equal(sgAuthor.model, "xai/grok-4.7");
     assert.equal(sgAuthor.family, "xai");
-    const sgId = attempt("surgical", "worker", "xai/grok-4.6");
+    const sgId = attempt("surgical", "worker", "xai/grok-4.7");
     const sgChecker = resolveDispatchRoute({ taskClass: "surgical", stage: "checker", author: sgId }, profileModel);
     assert.equal(sgChecker.profile, "verifier");
-    assert.equal(sgChecker.model, "anthropic/claude-opus-5");
-    assert.equal(sgChecker.family, "anthropic");
+    assert.equal(sgChecker.model, "openai-codex/gpt-6.2-sol");
+    assert.equal(sgChecker.family, "openai");
     const sgRunner = resolveDispatchRoute({ taskClass: "surgical", stage: "runner", author: sgId }, profileModel);
     assert.equal(sgRunner.profile, "verifier-run");
-    assert.equal(sgRunner.model, "openai-codex/gpt-5.6-luna");
+    assert.equal(sgRunner.model, "openai-codex/gpt-6-luna");
     assert.equal(sgRunner.family, "openai");
 
     // economy-fanout × author / checker / runner
@@ -717,22 +748,22 @@ describe("task routing", () => {
     const efId = attempt("economy-fanout", "implementer-glm", "openrouter/z-ai/glm-5.3");
     const efChecker = resolveDispatchRoute({ taskClass: "economy-fanout", stage: "checker", author: efId }, profileModel);
     assert.equal(efChecker.profile, "verifier");
-    assert.equal(efChecker.model, "anthropic/claude-opus-5");
-    assert.equal(efChecker.family, "anthropic");
+    assert.equal(efChecker.model, "openai-codex/gpt-6.2-sol");
+    assert.equal(efChecker.family, "openai");
     const efRunner = resolveDispatchRoute({ taskClass: "economy-fanout", stage: "runner", author: efId }, profileModel);
     assert.equal(efRunner.profile, "verifier-run");
-    assert.equal(efRunner.model, "openai-codex/gpt-5.6-luna");
+    assert.equal(efRunner.model, "openai-codex/gpt-6-luna");
     assert.equal(efRunner.family, "openai");
 
     // high-risk-planning × author / checker; runner stage refused
     const hrAuthor = resolveDispatchRoute({ taskClass: "high-risk-planning", stage: "author" }, profileModel);
     assert.equal(hrAuthor.profile, "planner");
-    assert.equal(hrAuthor.model, "anthropic/claude-fable-5-1");
+    assert.equal(hrAuthor.model, "claude-bridge/claude-opus-5-5");
     assert.equal(hrAuthor.family, "anthropic");
-    const hrId = attempt("high-risk-planning", "planner", "anthropic/claude-fable-5-1");
+    const hrId = attempt("high-risk-planning", "planner", "claude-bridge/claude-opus-5-5");
     const hrChecker = resolveDispatchRoute({ taskClass: "high-risk-planning", stage: "checker", author: hrId }, profileModel);
     assert.equal(hrChecker.profile, "reviewer");
-    assert.equal(hrChecker.model, "openai-codex/gpt-5.6-sol");
+    assert.equal(hrChecker.model, "openai-codex/gpt-6.2-sol");
     assert.equal(hrChecker.family, "openai");
     assert.throws(
       () => resolveDispatchRoute({ taskClass: "high-risk-planning", stage: "runner", author: hrId }, profileModel),
@@ -748,14 +779,14 @@ describe("task routing", () => {
           source: "coordinator",
           sessionId: "g9-coordinator",
           profile: "coordinator",
-          model: "anthropic/claude-fable-5-1",
+          model: "openai-codex/gpt-5.6-sol",
         },
       },
       profileModel,
     );
     assert.equal(teAuthor.profile, "coordinator");
-    assert.equal(teAuthor.model, "anthropic/claude-fable-5-1");
-    assert.equal(teAuthor.family, "anthropic");
+    assert.equal(teAuthor.model, "openai-codex/gpt-5.6-sol");
+    assert.equal(teAuthor.family, "openai");
     assert.equal(teAuthor.launch, false);
     assert.throws(
       () => resolveDispatchRoute({ taskClass: "tiny-edit", stage: "checker" }, profileModel),
@@ -774,21 +805,21 @@ describe("task routing", () => {
       attemptId: "g9-clamp-grok",
       sessionId: "g9-clamp-grok-session",
       profile: "implementer",
-      model: "xai/grok-4.6",
+      model: "xai/grok-4.7",
     };
     const solAuthor: RoutingAuthor = {
       source: "attempt",
       attemptId: "g9-clamp-sol",
       sessionId: "g9-clamp-sol-session",
       profile: "implementer-gpt",
-      model: "openai-codex/gpt-5.6-sol",
+      model: "openai-codex/gpt-6.2-sol",
     };
     const anthropicAuthor: RoutingAuthor = {
       source: "attempt",
       attemptId: "g9-clamp-anthropic",
       sessionId: "g9-clamp-anthropic-session",
       profile: "planner",
-      model: "anthropic/claude-fable-5-1",
+      model: "claude-bridge/claude-opus-5-5",
     };
     const glmAuthor: RoutingAuthor = {
       source: "attempt",
@@ -806,7 +837,7 @@ describe("task routing", () => {
             taskClass: "general-implementation",
             stage: "checker",
             author: grokAuthor,
-            requestedModel: "xai/grok-4.6",
+            requestedModel: "xai/grok-4.7",
           },
           profileModel,
         ),
@@ -820,7 +851,7 @@ describe("task routing", () => {
             taskClass: "general-implementation",
             stage: "runner",
             author: grokAuthor,
-            requestedModel: "xai/grok-4.6",
+            requestedModel: "xai/grok-4.7",
           },
           profileModel,
         ),
@@ -834,7 +865,7 @@ describe("task routing", () => {
             taskClass: "complex-alternate",
             stage: "checker",
             author: solAuthor,
-            requestedModel: "openai-codex/gpt-5.6-luna",
+            requestedModel: "openai-codex/gpt-6-luna",
           },
           profileModel,
         ),
@@ -848,7 +879,7 @@ describe("task routing", () => {
             taskClass: "complex-alternate",
             stage: "runner",
             author: solAuthor,
-            requestedModel: "openai-codex/gpt-5.6-terra",
+            requestedModel: "openai-codex/gpt-6.1-terra",
           },
           profileModel,
         ),
@@ -903,12 +934,12 @@ describe("task routing", () => {
         taskClass: "general-implementation",
         stage: "checker",
         author: grokAuthor,
-        requestedModel: "openai-codex/gpt-5.6-sol",
+        requestedModel: "openai-codex/gpt-6.2-sol",
       },
       profileModel,
     );
     assert.equal(grokSolChecker.profile, "verifier");
-    assert.equal(grokSolChecker.model, "openai-codex/gpt-5.6-sol");
+    assert.equal(grokSolChecker.model, "openai-codex/gpt-6.2-sol");
     assert.equal(grokSolChecker.family, "openai");
     assert.notEqual(grokSolChecker.family, "xai");
 
@@ -925,5 +956,40 @@ describe("task routing", () => {
     assert.equal(solFlashRunner.profile, "verifier-run");
     assert.equal(solFlashRunner.model, "openrouter/z-ai/glm-5.3-flash");
     assert.equal(solFlashRunner.family, "zai");
+  });
+
+  it("refuses a default Sol reviewer for a Sol-fallback high-risk-planning planner", () => {
+    const author: RoutingAuthor = {
+      source: "attempt",
+      attemptId: "attempt-sol-fallback-planner",
+      sessionId: "session-sol-fallback-planner",
+      profile: "planner",
+      model: "openai-codex/gpt-6.2-sol",
+    };
+    assert.throws(
+      () => resolveDispatchRoute({ taskClass: "high-risk-planning", stage: "checker", author }, profileModel),
+      /Routing refused: checker family 'openai'/,
+    );
+    const grok = resolveDispatchRoute(
+      {
+        taskClass: "high-risk-planning",
+        stage: "checker",
+        author,
+        requestedModel: "xai/grok-4.7",
+      },
+      profileModel,
+    );
+    assert.equal(grok.profile, "reviewer");
+    assert.equal(grok.family, "xai");
+    const glm = resolveDispatchRoute(
+      {
+        taskClass: "high-risk-planning",
+        stage: "checker",
+        author,
+        requestedModel: "openrouter/z-ai/glm-5.3",
+      },
+      profileModel,
+    );
+    assert.equal(glm.family, "zai");
   });
 });
