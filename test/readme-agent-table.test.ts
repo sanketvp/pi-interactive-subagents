@@ -8,18 +8,20 @@ import { fileURLToPath } from "node:url";
 /** Checked-in snapshot of global profile frontmatter `model` / `thinking`. */
 const EXPECTED_PROFILES = {
   bulk: { model: "openrouter/z-ai/glm-5.3-flash", thinking: "low" },
-  implementer: { model: "xai/grok-4.6", thinking: "high" },
+  implementer: { model: "xai/grok-4.7", thinking: "high" },
   "implementer-glm": { model: "openrouter/z-ai/glm-5.3", thinking: "max" },
-  "implementer-gpt": { model: "openai-codex/gpt-5.6-sol", thinking: "high" },
-  "implementer-k3": { model: "kimi-coding/k3", thinking: "high" },
-  planner: { model: "anthropic/claude-fable-5-1", thinking: "high" },
-  "pr-reviewer": { model: "openai-codex/gpt-5.6-sol", thinking: "high" },
-  researcher: { model: "anthropic/claude-opus-5", thinking: "high" },
-  reviewer: { model: "openai-codex/gpt-5.6-sol", thinking: "high" },
-  scout: { model: "openai-codex/gpt-5.6-terra", thinking: "medium" },
-  verifier: { model: "anthropic/claude-opus-5", thinking: "high" },
-  "verifier-run": { model: "openai-codex/gpt-5.6-luna", thinking: "medium" },
-  worker: { model: "xai/grok-4.6", thinking: "medium" },
+  "implementer-gpt": { model: "openai-codex/gpt-6.2-sol", thinking: "high" },
+  "implementer-k3": { model: "kimi-coding/k3.1-pro", thinking: "high" },
+  "implementer-opus": { model: "claude-bridge/claude-opus-5-5", thinking: "medium" },
+  "legacy-recon": { model: "kimi-coding/k3.1-pro", thinking: "high" },
+  planner: { model: "claude-bridge/claude-opus-5-5", thinking: "high" },
+  "pr-reviewer": { model: "kimi-coding/k3.1-pro", thinking: "high" },
+  researcher: { model: "claude-bridge/claude-opus-5-5", thinking: "medium" },
+  reviewer: { model: "openai-codex/gpt-6.2-sol", thinking: "high" },
+  scout: { model: "openai-codex/gpt-6.1-terra", thinking: "medium" },
+  verifier: { model: "openai-codex/gpt-6.2-sol", thinking: "high" },
+  "verifier-run": { model: "openai-codex/gpt-6-luna", thinking: "medium" },
+  worker: { model: "xai/grok-4.7", thinking: "medium" },
 } as const;
 
 const EXPECTED_AGENTS = Object.keys(EXPECTED_PROFILES);
@@ -99,8 +101,8 @@ describe("README agent profiles table", () => {
   const readme = readFileSync(README_PATH, "utf8");
   const { rows, afterTable } = parseAgentProfiles(readme);
 
-  it("lists exactly the 13 global agent profiles", () => {
-    assert.equal(rows.length, 13);
+  it("lists exactly the 15 global agent profiles", () => {
+    assert.equal(rows.length, 15);
     assert.deepEqual(rows.map((row) => row.agent), EXPECTED_AGENTS);
   });
 
